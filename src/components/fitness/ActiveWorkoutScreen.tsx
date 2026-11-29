@@ -826,6 +826,28 @@ export function ActiveWorkoutScreen({
           />
         ) : (
           <>
+            {/* Undo Toast — positioned above the main workout card */}
+            <AnimatePresence>
+              {state.undoToastVisible && (
+                <motion.div
+                  initial={{ y: -16, opacity: 0 }}
+                  animate={{ y: 0, opacity: 1 }}
+                  exit={{ y: -16, opacity: 0 }}
+                  className="mx-4 mt-1 mb-1 p-3.5 rounded-2xl flex justify-between items-center shadow-xl z-30"
+                  style={{ background: '#292524', color: '#FAF7F2' }}
+                >
+                  <span className="text-sm font-medium">Set completed</span>
+                  <button
+                    onClick={() => dispatch({ type: 'UNDO' })}
+                    className="flex items-center gap-1.5 font-bold text-sm cursor-pointer"
+                    style={{ color: '#C4B5E0' }}
+                  >
+                    <Undo size={16} /> Undo
+                  </button>
+                </motion.div>
+              )}
+            </AnimatePresence>
+
             {/* Main Content Area */}
         <main className="flex-1 min-h-0 flex flex-col px-4 pb-2 gap-2 overflow-hidden">
           <AnimatePresence mode="popLayout" custom={state.direction} initial={false}>
@@ -959,28 +981,6 @@ export function ActiveWorkoutScreen({
             </motion.div>
           </AnimatePresence>
         </main>
-
-        {/* Undo Toast — positioned directly above the Next / BottomDock controls */}
-        <AnimatePresence>
-          {state.undoToastVisible && (
-            <motion.div
-              initial={{ y: 16, opacity: 0 }}
-              animate={{ y: 0, opacity: 1 }}
-              exit={{ y: 16, opacity: 0 }}
-              className="mx-4 mb-2 p-3.5 rounded-2xl flex justify-between items-center shadow-xl z-30"
-              style={{ background: '#292524', color: '#FAF7F2' }}
-            >
-              <span className="text-sm font-medium">Set completed</span>
-              <button
-                onClick={() => dispatch({ type: 'UNDO' })}
-                className="flex items-center gap-1.5 font-bold text-sm cursor-pointer"
-                style={{ color: '#C4B5E0' }}
-              >
-                <Undo size={16} /> Undo
-              </button>
-            </motion.div>
-          )}
-        </AnimatePresence>
 
         {/* Bottom Dock with PlayPauseButton, SeekBackwardButton, SeekForwardButton side by side */}
         <BottomDock
