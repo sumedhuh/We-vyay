@@ -166,9 +166,11 @@ const CategoryInput = memo(function CategoryInput({
 export const ReviewMeter = memo(function ReviewMeter({
   workoutId,
   enabled,
+  defaultOpen = false,
 }: {
   workoutId: string;
   enabled: boolean;
+  defaultOpen?: boolean;
 }) {
   const { data, isPending } = useReviewsQuery(workoutId, enabled);
   const add = useAddReview(workoutId);
@@ -176,7 +178,7 @@ export const ReviewMeter = memo(function ReviewMeter({
 
   const [rating, setRating] = useState(0);
   const [comment, setComment] = useState("");
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
 
   const submit = useCallback(() => {
     if (rating < 1 || add.isPending) return;
