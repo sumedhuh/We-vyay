@@ -588,3 +588,18 @@ body {
   animation: stroke-draw 2.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
   animation-delay: 0.3s;
 }
+
+/* Dark-mode-only radial vignette overlay (absent in light mode) */
+.dark::before,
+[data-ui-theme="dark"]::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse at center,
+    transparent 55%,
+    rgba(0, 0, 0, 0.5) 100%
+  );
+  z-index: 5;
+}
