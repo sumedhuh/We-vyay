@@ -2,7 +2,7 @@
 import { useEffect, useRef } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { OrbitControls, ContactShadows, Environment } from "@react-three/drei";
-import { EffectComposer, Bloom, Vignette, Noise } from "@react-three/postprocessing";
+import { EffectComposer, Bloom, Noise } from "@react-three/postprocessing";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import * as THREE from "three";
 import Athlete from "./Athlete";
@@ -195,7 +195,6 @@ function SceneContents() {
       <EffectComposer enableNormalPass={false} multisampling={4}>
         <Bloom luminanceThreshold={0.9} mipmapBlur intensity={0.5} />
         <Noise opacity={0.035} />
-        <Vignette eskil={false} offset={0.1} darkness={1.1} />
       </EffectComposer>
     </>
   );
