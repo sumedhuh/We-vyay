@@ -5,19 +5,14 @@ import { presetBreath, breathStageProgress } from "./animations";
 import { cn } from "@/lib/utils";
 
 const POS_KEY = "pushup3d-breath-pos";
+const RING_CIRCUMFERENCE = 2 * Math.PI * 20;
 
-function useBreath() {
-  const [s, setS] = useState({ frac: 0 });
-  useEffect(() => {
-    let raf = 0;
-    const loop = () => {
-      setS({ frac: liveStats.phaseFrac });
-      raf = requestAnimationFrame(loop);
-    };
-    raf = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(raf);
-  }, []);
-  return s;
+/** Slower, gentler ease-in-out curve for zoom in/out transitions. */
+function calmZoomEase(t: number): number {
+  const clamped = Math.max(0, Math.min(1, t));
+  return clamped < 0.5
+    ? 4 * clamped * clamped * clamped
+    : 1 - Math.pow(-2 * clamped + 2, 3) / 2;
 }
 
 function loadPos(): { x: number; y: number } | null {
@@ -37,7 +32,16 @@ export default function BreathVisualizer() {
   const customBreath = usePushupStore((s) => s.workout.breath);
   const animBase = usePushupStore((s) => s.anim.base);
   const setStudioOpen = usePushupStore((s) => s.setStudioOpen);
-  const { frac } = useBreath();
+
+  const breath = useCustom ? customBreath : presetBreath(animBase);
+
+  const [inhale, setInhale] = useState(true);
+  const [throttledFrac, setThrottledFrac] = useState(0);
+  const orbRef = useRef<HTMLDivElement>(null);
+  const ringRef = useRef<SVGCircleElement>(null);
+  const pctRef = useRef<HTMLSpanElement>(null);
+  const lastInhaleRef = useRef(true);
+  const lastUiTickRef = useRef(0);
 
   const [pos, setPos] = useState<{ x: number; y: number } | null>(loadPos);
   const [dragging, setDragging] = useState(false);
@@ -50,16 +54,45 @@ export default function BreathVisualizer() {
     }
   }, [pos]);
 
-  if (!show) return null;
+  // Ref-driven animation loop: avoids 60fps React re-renders while slowing zoom in/out
+  useEffect(() => {
+    if (!show || !breath.enabled) return;
+    let raf = 0;
+    const loop = (now: number) => {
+      const frac = liveStats.phaseFrac;
+      const stage = breathStageProgress(frac, breath);
+      const eased = calmZoomEase(stage.progress);
+      // Gentler scale range (0.65 -> 1.0) for a calmer, slower zoom in/out
+      const scale = stage.inhale ? 0.65 + eased * 0.35 : 1 - eased * 0.35;
 
-  const breath = useCustom ? customBreath : presetBreath(animBase);
-  if (!breath.enabled) return null;
+      if (orbRef.current) {
+        orbRef.current.style.transform = `scale(${scale.toFixed(4)})`;
+      }
+      if (ringRef.current) {
+        ringRef.current.style.strokeDashoffset = `${(RING_CIRCUMFERENCE * (1 - stage.progress)).toFixed(2)}`;
+      }
+      if (pctRef.current) {
+        pctRef.current.textContent = `${Math.round(stage.progress * 100)}%`;
+      }
 
-  const { inhale, progress } = breathStageProgress(frac, breath);
-  const eased = progress * progress * (3 - 2 * progress);
-  const scale = inhale ? 0.55 + eased * 0.45 : 1 - eased * 0.45;
+      if (stage.inhale !== lastInhaleRef.current) {
+        lastInhaleRef.current = stage.inhale;
+        setInhale(stage.inhale);
+      }
+      if (now - lastUiTickRef.current > 120) {
+        lastUiTickRef.current = now;
+        setThrottledFrac(frac);
+      }
+
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, [show, breath]);
+
+  if (!show || !breath.enabled) return null;
+
   const color = inhale ? "#B8FF2C" : "#FFB547";
-  const ring = 2 * Math.PI * 20;
 
   const clamp = (x: number, y: number) => {
     const vw = typeof window === "undefined" ? 1280 : window.innerWidth;
@@ -125,21 +158,22 @@ export default function BreathVisualizer() {
           <svg viewBox="0 0 48 48" className="absolute inset-0 h-full w-full -rotate-90">
             <circle cx="24" cy="24" r="20" fill="none" stroke="rgba(255,255,255,0.1)" strokeWidth="4" />
             <circle
+              ref={ringRef}
               cx="24" cy="24" r="20" fill="none"
               stroke={color} strokeWidth="4" strokeLinecap="round"
-              strokeDasharray={ring}
-              strokeDashoffset={ring * (1 - progress)}
-              style={{ filter: `drop-shadow(0 0 5px ${color})` }}
+              strokeDasharray={RING_CIRCUMFERENCE}
+              strokeDashoffset={RING_CIRCUMFERENCE}
             />
           </svg>
           <div className="absolute inset-0 flex items-center justify-center">
             <div
+              ref={orbRef}
               className="flex h-9 w-9 items-center justify-center rounded-full sm:h-10 sm:w-10"
               style={{
-                transform: `scale(${scale})`,
+                willChange: "transform",
+                transition: "transform 180ms cubic-bezier(0.22, 1, 0.36, 1)",
                 background: `radial-gradient(circle at 35% 30%, ${color}55, ${color}22 60%, transparent 75%)`,
                 border: `2px solid ${color}88`,
-                boxShadow: `0 0 24px ${color}44, inset 0 0 18px ${color}33`,
               }}
             >
               <span className="text-lg leading-none">{inhale ? "👃" : "💨"}</span>
@@ -153,13 +187,13 @@ export default function BreathVisualizer() {
             {inhale ? "BREATHE IN" : "BREATHE OUT"}
           </p>
           <p className="text-[9px] font-semibold text-white/40">
-            {inhale ? "through your nose" : "through your mouth"} · {Math.round(progress * 100)}%
+            {inhale ? "through your nose" : "through your mouth"} · <span ref={pctRef}>0%</span>
           </p>
         </div>
 
         {/* long breath map of the rep cycle */}
         <div className="hidden w-44 md:block lg:w-60">
-          <CycleMap compact inhaleStart={breath.inhaleStart} inhaleEnd={breath.inhaleEnd} frac={frac} />
+          <CycleMap compact inhaleStart={breath.inhaleStart} inhaleEnd={breath.inhaleEnd} frac={throttledFrac} />
         </div>
 
         {/* edge controls */}

@@ -7,8 +7,10 @@ import type {
   CustomPet,
   CustomExercise,
   ExerciseRow,
+  UserWorkout,
   Vibes,
 } from "./schema";
+import { filterAnimatedExercises } from "@/lib/exercise-animations";
 
 const INITIAL_WORKOUTS: Workout[] = [
   {
@@ -547,11 +549,19 @@ class MockStore {
   private collections: Collection[] = [...INITIAL_COLLECTIONS];
   private exercises: CustomExercise[] = [...INITIAL_EXERCISES];
   private pets: CustomPet[] = [...INITIAL_PETS];
+  private userWorkouts: UserWorkout[] = [];
 
   getFeed(cursor: string | null, limit: number) {
-    let items = [...this.workouts].sort(
-      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
-    );
+    let items = [...this.workouts]
+      .map((w) => ({
+        ...w,
+        premium: false,
+        exercises: filterAnimatedExercises(w.exercises),
+      }))
+      .filter((w) => w.exercises.length > 0)
+      .sort(
+        (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+      );
 
     if (cursor) {
       const [ts, id] = cursor.split("|");
@@ -575,11 +585,16 @@ class MockStore {
   }
 
   getWorkoutById(id: string) {
-    return this.workouts.find((w) => w.id === id) || null;
+    const w = this.workouts.find((item) => item.id === id);
+    if (!w) return null;
+    return { ...w, premium: false, exercises: filterAnimatedExercises(w.exercises) };
   }
 
   getWorkoutsByHandle(handle: string) {
-    return this.workouts.filter((w) => w.authorHandle === handle);
+    return this.workouts
+      .filter((w) => w.authorHandle === handle)
+      .map((w) => ({ ...w, premium: false, exercises: filterAnimatedExercises(w.exercises) }))
+      .filter((w) => w.exercises.length > 0);
   }
 
   toggleLike(id: string, liked: boolean) {
@@ -742,6 +757,64 @@ class MockStore {
     this.pets.unshift(newPet);
     return newPet;
   }
+
+  getUserWorkouts(userId: string, publishedOnly: boolean): UserWorkout[] {
+    return this.userWorkouts
+      .filter((w) => w.userId === userId && (!publishedOnly || w.isPublished))
+      .slice()
+      .reverse();
+  }
+
+  addUserWorkout(payload: {
+    userId: string;
+    title: string;
+    description: string;
+    isPublished: boolean;
+    exercises: ExerciseRow[];
+  }): UserWorkout {
+    const now = new Date().toISOString();
+    const row: UserWorkout = {
+      id: crypto.randomUUID(),
+      userId: payload.userId,
+      title: payload.title,
+      description: payload.description,
+      isPublished: payload.isPublished,
+      exercises: payload.exercises,
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.userWorkouts.push(row);
+    return row;
+  }
+
+  updateUserWorkout(
+    id: string,
+    userId: string,
+    updates: Partial<Pick<UserWorkout, "title" | "description" | "isPublished" | "exercises">>,
+  ): UserWorkout | null {
+    const idx = this.userWorkouts.findIndex((w) => w.id === id && w.userId === userId);
+    if (idx === -1) return null;
+    this.userWorkouts[idx] = {
+      ...this.userWorkouts[idx],
+      ...updates,
+      updatedAt: new Date().toISOString(),
+    };
+    return this.userWorkouts[idx];
+  }
+
+  deleteUserWorkout(id: string, userId: string): boolean {
+    const idx = this.userWorkouts.findIndex((w) => w.id === id && w.userId === userId);
+    if (idx === -1) return false;
+    this.userWorkouts.splice(idx, 1);
+    return true;
+  }
 }
 
-export const mockStore = new MockStore();
+const globalForMock = globalThis as typeof globalThis & {
+  __vyayMockStore?: MockStore;
+};
+
+export const mockStore = globalForMock.__vyayMockStore ?? new MockStore();
+if (process.env.NODE_ENV !== "production") {
+  globalForMock.__vyayMockStore = mockStore;
+}

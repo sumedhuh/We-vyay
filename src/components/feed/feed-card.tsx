@@ -55,7 +55,8 @@ export const FeedCard = memo(function FeedCard({
   const openPro = useUiStore((s) => s.openPro);
   const avatarColor = useSettingsStore((s) => s.avatarColor);
   const pushToast = useUiStore((s) => s.pushToast);
-  const locked = workout.premium && !isPro;
+  // All home feed workouts are unlocked for now (no paid unlock gating)
+  const locked = false;
   const [detailOpen, setDetailOpen] = useState(false);
   const [saveOpen, setSaveOpen] = useState(false);
   const [playerOpen, setPlayerOpen] = useState(false);
@@ -64,20 +65,22 @@ export const FeedCard = memo(function FeedCard({
   const following = follows.some((f) => f.handle === workout.authorHandle);
 
   const toggleLike = useCallback(() => {
+    const nextLiked = !workout.liked;
     haptic("medium");
-    like.mutate({ id: workout.id, liked: !workout.liked });
-  }, [like, workout.id, workout.liked]);
+    like.mutate({ id: workout.id, liked: nextLiked });
+    if (nextLiked) {
+      pushToast({
+        title: "Workout liked",
+        message: "Saved temporarily for your trial period",
+        tone: "mint",
+      });
+    }
+  }, [like, workout.id, workout.liked, pushToast]);
 
   const start = useCallback(() => {
-    if (locked) {
-      haptic("light");
-      pushToast({ title: "Pro routine", message: "unlock with vyay pro", tone: "grape" });
-      openPro();
-      return;
-    }
     haptic("medium");
     setDetailOpen(true); // reveal everything inside the routine
-  }, [locked, pushToast, openPro]);
+  }, []);
 
   const gradient = SEED_GRADIENTS[workout.coverSeed] ?? SEED_GRADIENTS.mint;
   const isMine = workout.authorHandle === "@you";
@@ -282,14 +285,9 @@ export const FeedCard = memo(function FeedCard({
             type="button"
             whileTap={{ scale: 0.94 }}
             onClick={start}
-            className={cn(
-              "flex min-h-10 cursor-pointer items-center gap-1.5 rounded-full px-4 text-[12px] font-bold outline-none focus-visible:ring-2 focus-visible:ring-mint-deep/60 dark:focus-visible:ring-amethyst/60",
-              locked
-                ? "bg-gradient-to-r from-grape to-iris text-white"
-                : "bg-gradient-to-r from-mint to-mint-strong text-pine dark:from-grape dark:to-iris dark:text-white",
-            )}
+            className="flex min-h-10 cursor-pointer items-center gap-1.5 rounded-full bg-gradient-to-r from-mint to-mint-strong px-4 text-[12px] font-bold text-pine outline-none focus-visible:ring-2 focus-visible:ring-mint-deep/60 dark:from-grape dark:to-iris dark:text-white dark:focus-visible:ring-amethyst/60"
           >
-            {locked ? "Unlock" : "Start"} <ArrowRight className="size-3.5" aria-hidden />
+            Start <ArrowRight className="size-3.5" aria-hidden />
           </motion.button>
         </div>
       </div>

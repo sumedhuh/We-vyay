@@ -75,26 +75,33 @@ export async function POST(
     return NextResponse.json(row, { status: 201 });
   }
 
-  const [exists] = await db
-    .select({ id: workouts.id })
-    .from(workouts)
-    .where(eq(workouts.id, id))
-    .limit(1);
-  if (!exists) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  try {
+    const [exists] = await db
+      .select({ id: workouts.id })
+      .from(workouts)
+      .where(eq(workouts.id, id))
+      .limit(1);
+    if (!exists) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
-  const [row] = await db
-    .insert(reviews)
-    .values({ workoutId: id, rating, comment, author })
-    .returning();
+    const [row] = await db
+      .insert(reviews)
+      .values({ workoutId: id, rating, comment, author })
+      .returning();
 
-  await db
-    .update(workouts)
-    .set({
-      ratingSum: sql`${workouts.ratingSum} + ${rating}`,
-      ratingCount: sql`${workouts.ratingCount} + 1`,
-    })
-    .where(eq(workouts.id, id));
+    await db
+      .update(workouts)
+      .set({
+        ratingSum: sql`${workouts.ratingSum} + ${rating}`,
+        ratingCount: sql`${workouts.ratingCount} + 1`,
+      })
+      .where(eq(workouts.id, id));
 
-  return NextResponse.json(row, { status: 201 });
+    return NextResponse.json(row, { status: 201 });
+  } catch (error: unknown) {
+    console.error("[api/reviews] Database insert failed, falling back to mock store:", error);
+    const row = mockStore.addReview(id, rating, comment, author);
+    if (!row) return NextResponse.json({ error: "Not found" }, { status: 404 });
+    return NextResponse.json(row, { status: 201 });
+  }
 }
 

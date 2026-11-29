@@ -3,6 +3,8 @@ import type { Workout } from "@/db/schema";
 import { ActiveWorkoutScreen } from './ActiveWorkoutScreen';
 import type { Exercise } from '../../hooks/useWorkoutMachine';
 import { AnimatePresence, motion } from 'framer-motion';
+import { filterAnimatedExercises } from '@/lib/exercise-animations';
+import { usePublishedAnimationsStore } from '@/stores/published-animations-store';
 
 export function RoutinePlayer({
   workout,
@@ -13,10 +15,16 @@ export function RoutinePlayer({
   open: boolean;
   onClose: () => void;
 }) {
+  const getAnim = usePublishedAnimationsStore((s) => s.getAnimationForExercise);
   if (!open) return null;
 
+  const animatedRows = filterAnimatedExercises(
+    workout.exercises,
+    (name) => Boolean(getAnim(name)),
+  );
+
   // Map the database ExerciseRow into the Exercise format expected by useWorkoutMachine
-  const exercises: Exercise[] = (workout.exercises || []).map((ex: any, i: number) => {
+  const exercises: Exercise[] = animatedRows.map((ex: any, i: number) => {
     const isTime = ex.mode === 'time' || (ex.reps && ex.reps.includes('s'));
     return {
       id: `ex-${i}`,
@@ -42,10 +50,14 @@ export function RoutinePlayer({
           className="fixed inset-0 z-[100] bg-[var(--bg)]"
         >
           {exercises.length > 0 ? (
-            <ActiveWorkoutScreen exercises={exercises} onClose={onClose} />
+            <ActiveWorkoutScreen
+              exercises={exercises}
+              workoutId={workout.id}
+              onClose={onClose}
+            />
           ) : (
              <div className="flex flex-col items-center justify-center h-full gap-4 text-slate-500">
-               <p>No exercises found in this workout.</p>
+               <p>No animated exercises found in this workout.</p>
                <button onClick={onClose} className="px-6 py-2 bg-slate-200 rounded-full font-bold">Close</button>
              </div>
           )}

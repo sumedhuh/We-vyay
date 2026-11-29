@@ -14,12 +14,64 @@ export type FeedPage = {
 };
 
 const FEED_KEY = ["feed"] as const;
+const TRIAL_LIKES_KEY = "vyay-trial-likes-v1";
+const TRIAL_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+type TrialLikesPayload = {
+  expiresAt: number;
+  ids: Record<string, boolean>;
+};
+
+function readTrialLikes(): Record<string, boolean> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = localStorage.getItem(TRIAL_LIKES_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as TrialLikesPayload;
+    if (!parsed || typeof parsed.expiresAt !== "number" || Date.now() > parsed.expiresAt) {
+      localStorage.removeItem(TRIAL_LIKES_KEY);
+      return {};
+    }
+    return parsed.ids ?? {};
+  } catch {
+    return {};
+  }
+}
+
+function writeTrialLike(id: string, liked: boolean) {
+  if (typeof window === "undefined") return;
+  try {
+    const existing = readTrialLikes();
+    const payload: TrialLikesPayload = {
+      expiresAt: Date.now() + TRIAL_TTL_MS,
+      ids: { ...existing, [id]: liked },
+    };
+    localStorage.setItem(TRIAL_LIKES_KEY, JSON.stringify(payload));
+  } catch {
+    // Ignore storage quota / private mode errors
+  }
+}
 
 async function fetchFeed(cursor: string | null): Promise<FeedPage> {
   const qp = cursor ? `?cursor=${encodeURIComponent(cursor)}&limit=6` : "?limit=6";
   const res = await fetch(`/api/feed${qp}`, { cache: "no-store" });
   if (!res.ok) throw new Error(`Feed failed (${res.status})`);
-  return res.json();
+  const page = (await res.json()) as FeedPage;
+  const trialLikes = readTrialLikes();
+  if (Object.keys(trialLikes).length === 0) return page;
+  return {
+    ...page,
+    items: page.items.map((w) => {
+      if (!(w.id in trialLikes)) return w;
+      const persistedLiked = trialLikes[w.id];
+      if (persistedLiked === w.liked) return w;
+      return {
+        ...w,
+        liked: persistedLiked,
+        likes: Math.max(0, w.likes + (persistedLiked ? 1 : -1)),
+      };
+    }),
+  };
 }
 
 /** Server state for the social feed — infinite, cached, deduped. */
@@ -48,6 +100,7 @@ export function useLikeMutation() {
     },
 
     onMutate: async ({ id, liked }) => {
+      writeTrialLike(id, liked);
       await qc.cancelQueries({ queryKey: FEED_KEY });
       const snapshot = qc.getQueryData<InfiniteData<FeedPage>>(FEED_KEY);
 
@@ -74,6 +127,7 @@ export function useLikeMutation() {
     },
 
     onSuccess: (server, { id }) => {
+      writeTrialLike(id, server.liked);
       // reconcile the optimistic count with the authoritative one
       qc.setQueryData<InfiniteData<FeedPage>>(FEED_KEY, (data) => {
         if (!data) return data;

@@ -44,6 +44,18 @@ export const furnitureDef = (kind: FurnishingKind) => FURNITURE.find((f) => f.ki
 /* ---------------- pets ---------------- */
 export type PetKind = "dog" | "cat" | "bird" | "robot" | "dragon";
 
+/** Scaffold registry for new pet type projects before 3D mesh integration. */
+export interface PetTypeBlueprint {
+  id: string;
+  label: string;
+  status: "planned" | "ready";
+  defaultKind: PetKind;
+}
+
+export const UPCOMING_PET_BLUEPRINTS: PetTypeBlueprint[] = [
+  { id: "new-pet-project", label: "New Pet Type (Prepared)", status: "planned", defaultKind: "cat" },
+];
+
 export interface PetDef {
   kind: PetKind;
   name: string;

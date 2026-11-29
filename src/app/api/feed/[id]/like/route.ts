@@ -20,16 +20,23 @@ export async function POST(
     return NextResponse.json(res);
   }
 
-  const [row] = await db
-    .update(workouts)
-    .set({
-      liked,
-      likes: sql`GREATEST(${workouts.likes} + ${liked ? 1 : -1}, 0)`,
-    })
-    .where(eq(workouts.id, id))
-    .returning({ likes: workouts.likes, liked: workouts.liked });
+  try {
+    const [row] = await db
+      .update(workouts)
+      .set({
+        liked,
+        likes: sql`GREATEST(${workouts.likes} + ${liked ? 1 : -1}, 0)`,
+      })
+      .where(eq(workouts.id, id))
+      .returning({ likes: workouts.likes, liked: workouts.liked });
 
-  if (!row) return NextResponse.json({ error: "Not found" }, { status: 404 });
-  return NextResponse.json(row);
+    if (!row) return NextResponse.json({ error: "Not found" }, { status: 404 });
+    return NextResponse.json(row);
+  } catch (error: unknown) {
+    console.error("[api/feed/[id]/like] Database update failed, falling back to mock store:", error);
+    const res = mockStore.toggleLike(id, liked);
+    if (!res) return NextResponse.json({ error: "Not found" }, { status: 404 });
+    return NextResponse.json(res);
+  }
 }
 

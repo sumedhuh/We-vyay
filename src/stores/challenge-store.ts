@@ -137,10 +137,22 @@ export const CHALLENGE_PRESETS: { id: PresetId; label: string; emoji: string; te
 /*  Text parser                                                        */
 /* ------------------------------------------------------------------ */
 
+const ABBREVIATION_MAP: [RegExp, string][] = [
+  [/\bgw\b/gi, "glasses of water"],
+  [/\bpu\b/gi, "pushups"],
+  [/\bsq\b/gi, "squats"],
+  [/\bjj\b/gi, "jumping jacks"],
+  [/\bmins?\b/gi, "min"],
+];
+
+function normalizeAbbreviations(segment: string): string {
+  return ABBREVIATION_MAP.reduce((acc, [pattern, replacement]) => acc.replace(pattern, replacement), segment);
+}
+
 let taskIdCounter = 0;
 
 function detectCardType(segment: string): typeof KEYWORD_MAP[number] | null {
-  const lower = segment.toLowerCase();
+  const lower = normalizeAbbreviations(segment).toLowerCase();
   for (const entry of KEYWORD_MAP) {
     for (const kw of entry.keywords) {
       if (lower.includes(kw)) return entry;
@@ -150,29 +162,31 @@ function detectCardType(segment: string): typeof KEYWORD_MAP[number] | null {
 }
 
 function extractQuantity(segment: string): { value: number; unit: string } | null {
-  // Match patterns like "50 pushups", "2L water", "5000 steps", "30 min", "20 pages"
-  const patterns = [
-    /(\d+(?:\.\d+)?)\s*(?:l|liters?|litres?)\b/i,
-    /(\d+(?:\.\d+)?)\s*(?:k|kg|kilos?)\b/i,
-    /(\d+(?:\.\d+)?)\s*(?:min|mins?|minutes?)\b/i,
-    /(\d+(?:\.\d+)?)\s*(?:hr|hrs?|hours?)\b/i,
-    /(\d+(?:\.\d+)?)\s*(?:reps?|sets?|times?|pushups?|push-ups?|pullups?|pull-ups?|squats?|burpees?)\b/i,
-    /(\d+(?:\.\d+)?)\s*(?:pages?|chapters?)\b/i,
-    /(\d+(?:\.\d+)?)\s*(?:glasses?|cups?)\b/i,
-    /(\d+(?:\.\d+)?)\s*(?:steps?)\b/i,
-    /(\d+(?:\.\d+)?)\s*(?:kcal|cal|calories?)\b/i,
-    /(\d+(?:\.\d+)?)\s*(?:km|miles?)\b/i,
+  const normalized = normalizeAbbreviations(segment);
+  // Match patterns like "50 pushups", "2L water", "5000 steps", "30 min", "20 pages", "2 gw"
+  const patterns: { pat: RegExp; explicitUnit?: string }[] = [
+    { pat: /(\d+(?:\.\d+)?)\s*(?:l|liters?|litres?)\b/i, explicitUnit: "L" },
+    { pat: /(\d+(?:\.\d+)?)\s*(?:k|kg|kilos?)\b/i },
+    { pat: /(\d+(?:\.\d+)?)\s*(?:min|mins?|minutes?)\b/i, explicitUnit: "min" },
+    { pat: /(\d+(?:\.\d+)?)\s*(?:hr|hrs?|hours?)\b/i, explicitUnit: "hr" },
+    { pat: /(\d+(?:\.\d+)?)\s*(?:reps?|sets?|times?|pushups?|push-ups?|pullups?|pull-ups?|squats?|burpees?)\b/i },
+    { pat: /(\d+(?:\.\d+)?)\s*(?:pages?|chapters?)\b/i },
+    { pat: /(\d+(?:\.\d+)?)\s*(?:glasses?|cups?)\b/i, explicitUnit: "glasses" },
+    { pat: /(\d+(?:\.\d+)?)\s*(?:steps?)\b/i, explicitUnit: "steps" },
+    { pat: /(\d+(?:\.\d+)?)\s*(?:kcal|cal|calories?)\b/i, explicitUnit: "kcal" },
+    { pat: /(\d+(?:\.\d+)?)\s*(?:km|miles?)\b/i },
     // Bare number at start
-    /^(\d+(?:\.\d+)?)\b/,
+    { pat: /^(\d+(?:\.\d+)?)\b/ },
   ];
 
-  for (const pat of patterns) {
-    const match = segment.match(pat);
+  for (const { pat, explicitUnit } of patterns) {
+    const match = normalized.match(pat);
     if (match) {
       const value = parseFloat(match[1]);
       if (value > 0) {
+        if (explicitUnit) return { value, unit: explicitUnit };
         // Extract the unit from after the number
-        const afterNum = segment.slice(match.index! + match[0].length).trim();
+        const afterNum = normalized.slice(match.index! + match[0].length).trim();
         const unitWord = afterNum.split(/\s/)[0] || "";
         return { value, unit: unitWord || "×" };
       }
@@ -185,8 +199,8 @@ export function parseChallenge(text: string): ChallengeTask[] {
   // Split on commas, "and", newlines, semicolons
   const segments = text
     .split(/[,;\n]+|(?:\band\b)/gi)
-    .map((s) => s.trim())
-    .filter((s) => s.length > 2);
+    .map((s) => normalizeAbbreviations(s.trim()))
+    .filter((s) => s.length >= 2);
 
   if (segments.length === 0) return [];
 

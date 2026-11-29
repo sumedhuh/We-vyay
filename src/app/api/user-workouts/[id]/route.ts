@@ -1,28 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db, isDbAvailable } from "@/db";
-import { userWorkouts } from "@/db/schema";
+import { mockStore } from "@/db/mock-store";
+import { userWorkouts, type ExerciseRow } from "@/db/schema";
 import { eq, and } from "drizzle-orm";
 import { validateWorkoutUpdate } from "@/lib/schemas/profile";
 
 export const dynamic = "force-dynamic";
-
-type MockWorkout = {
-  id: string;
-  userId: string;
-  title: string;
-  description: string;
-  isPublished: boolean;
-  exercises: unknown[];
-  createdAt: string;
-  updatedAt: string;
-};
-
-// Shared mock store (module-level singleton)
-declare global {
-  // eslint-disable-next-line no-var
-  var __vyayMockWorkouts: MockWorkout[] | undefined;
-}
-const mockWorkoutsList: MockWorkout[] = globalThis.__vyayMockWorkouts ?? [];
 
 /** PATCH /api/user-workouts/[id]?userId=xxx */
 export async function PATCH(
@@ -37,29 +20,39 @@ export async function PATCH(
   const validated = validateWorkoutUpdate(body);
   if (!validated.ok) return NextResponse.json({ error: validated.error }, { status: 400 });
 
+  const mockUpdates = {
+    ...(validated.value.title !== undefined ? { title: validated.value.title } : {}),
+    ...(validated.value.description !== undefined ? { description: validated.value.description } : {}),
+    ...(validated.value.isPublished !== undefined ? { isPublished: validated.value.isPublished } : {}),
+    ...(validated.value.exercises !== undefined ? { exercises: validated.value.exercises as ExerciseRow[] } : {}),
+  };
+
   if (!isDbAvailable) {
-    const idx = mockWorkoutsList.findIndex((w) => w.id === id && w.userId === userId);
-    if (idx === -1) return NextResponse.json({ error: "Not found" }, { status: 404 });
-    Object.assign(mockWorkoutsList[idx], { ...validated.value, updatedAt: new Date().toISOString() });
-    return NextResponse.json(mockWorkoutsList[idx]);
+    const updated = mockStore.updateUserWorkout(id, userId, mockUpdates);
+    if (!updated) return NextResponse.json({ error: "Not found" }, { status: 404 });
+    return NextResponse.json(updated);
   }
 
-  const updates: Partial<typeof userWorkouts.$inferInsert> = {
-    updatedAt: new Date().toISOString(),
-  };
-  if (validated.value.title !== undefined) updates.title = validated.value.title;
-  if (validated.value.description !== undefined) updates.description = validated.value.description;
-  if (validated.value.isPublished !== undefined) updates.isPublished = validated.value.isPublished;
-  if (validated.value.exercises !== undefined) updates.exercises = validated.value.exercises as typeof userWorkouts.$inferSelect["exercises"];
+  try {
+    const updates: Partial<typeof userWorkouts.$inferInsert> = {
+      updatedAt: new Date().toISOString(),
+      ...mockUpdates,
+    };
 
-  const [row] = await db
-    .update(userWorkouts)
-    .set(updates)
-    .where(and(eq(userWorkouts.id, id), eq(userWorkouts.userId, userId)))
-    .returning();
+    const [row] = await db
+      .update(userWorkouts)
+      .set(updates)
+      .where(and(eq(userWorkouts.id, id), eq(userWorkouts.userId, userId)))
+      .returning();
 
-  if (!row) return NextResponse.json({ error: "Not found" }, { status: 404 });
-  return NextResponse.json(row);
+    if (!row) return NextResponse.json({ error: "Not found" }, { status: 404 });
+    return NextResponse.json(row);
+  } catch (error: unknown) {
+    console.error("[api/user-workouts/[id]] PATCH failed, falling back to mock store:", error);
+    const updated = mockStore.updateUserWorkout(id, userId, mockUpdates);
+    if (!updated) return NextResponse.json({ error: "Not found" }, { status: 404 });
+    return NextResponse.json(updated);
+  }
 }
 
 /** DELETE /api/user-workouts/[id]?userId=xxx */
@@ -72,15 +65,21 @@ export async function DELETE(
   if (!userId) return NextResponse.json({ error: "userId required" }, { status: 400 });
 
   if (!isDbAvailable) {
-    const idx = mockWorkoutsList.findIndex((w) => w.id === id && w.userId === userId);
-    if (idx === -1) return NextResponse.json({ error: "Not found" }, { status: 404 });
-    mockWorkoutsList.splice(idx, 1);
+    const ok = mockStore.deleteUserWorkout(id, userId);
+    if (!ok) return NextResponse.json({ error: "Not found" }, { status: 404 });
     return NextResponse.json({ ok: true });
   }
 
-  await db
-    .delete(userWorkouts)
-    .where(and(eq(userWorkouts.id, id), eq(userWorkouts.userId, userId)));
+  try {
+    await db
+      .delete(userWorkouts)
+      .where(and(eq(userWorkouts.id, id), eq(userWorkouts.userId, userId)));
 
-  return NextResponse.json({ ok: true });
+    return NextResponse.json({ ok: true });
+  } catch (error: unknown) {
+    console.error("[api/user-workouts/[id]] DELETE failed, falling back to mock store:", error);
+    const ok = mockStore.deleteUserWorkout(id, userId);
+    if (!ok) return NextResponse.json({ error: "Not found" }, { status: 404 });
+    return NextResponse.json({ ok: true });
+  }
 }

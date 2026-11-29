@@ -7,6 +7,8 @@ import type { AnimationKind } from "@/db/schema";
 export type PetColor = "mint" | "sky" | "peach" | "lilac" | "sunset" | "mono";
 export type PetAccessory = "none" | "bow" | "cap" | "glasses" | "crown" | "scarf";
 export type Personality = "playful" | "zen" | "fierce" | "goofy";
+/** Extension point for upcoming pet type implementations in the pet section. */
+export type PetType = "companion3d" | "custom" | "upcoming";
 
 export const PET_COLORS: Record<PetColor, { fill: string; deep: string; belly: string }> = {
   mint: { fill: "#7fe7bb", deep: "#2fbf8a", belly: "#dcfbec" },
@@ -26,6 +28,7 @@ type Gain = { leveledUp: boolean; level: number };
 
 type PetState = {
   name: string;
+  petType: PetType;
   color: PetColor;
   /** arbitrary user-picked fur hex; overrides the `color` preset when set */
   customFur: string | null;
@@ -47,7 +50,7 @@ type PetState = {
     patch: Partial<
       Pick<
         PetState,
-        | "name" | "color" | "customFur" | "accessory" | "personality" | "bio"
+        | "name" | "petType" | "color" | "customFur" | "accessory" | "personality" | "bio"
         | "customPetId" | "customPetKind" | "customPetAssetId"
       >
     >,
@@ -59,6 +62,7 @@ export const usePetStore = create<PetState>()(
   persist(
     (set, get) => ({
       name: "Miso",
+      petType: "custom",
       color: "mint",
       customFur: null,
       customPetId: "custom-raccoon-1",

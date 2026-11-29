@@ -9,6 +9,7 @@ import {
   type ExerciseRow,
   type Vibes,
 } from "@/db/schema";
+import { filterAnimatedExercises } from "@/lib/exercise-animations";
 
 export const dynamic = "force-dynamic";
 
@@ -66,9 +67,11 @@ export async function POST(req: NextRequest) {
         }))
     : [];
 
-  if (!title || exercises.length === 0) {
+  const animatedExercises = filterAnimatedExercises(exercises);
+
+  if (!title || animatedExercises.length === 0) {
     return NextResponse.json(
-      { error: "A title and at least one exercise are required." },
+      { error: "A title and at least one animated exercise are required." },
       { status: 400 },
     );
   }
@@ -76,37 +79,43 @@ export async function POST(req: NextRequest) {
   const vibes = sanitizeVibes(body?.vibes);
 
   if (!isDbAvailable) {
-    const row = mockStore.addWorkout({ title, exercises, vibes });
+    const row = mockStore.addWorkout({ title, exercises: animatedExercises, vibes });
     return NextResponse.json(row, { status: 201 });
   }
 
-  const totalSets = exercises.reduce((acc, e) => acc + e.sets, 0);
+  const totalSets = animatedExercises.reduce((acc, e) => acc + e.sets, 0);
   const durationMin = Math.max(5, Math.round(totalSets * 1.6));
   const level: WorkoutLevel = LEVELS[Math.min(3, Math.floor(totalSets / 8))];
 
-  const [row] = await db
-    .insert(workouts)
-    .values({
-      author: "You",
-      authorHandle: "@you",
-      avatarHue: 268,
-      title: title.slice(0, 60),
-      description: typeof body?.description === "string" && body.description.trim() ? body.description.trim().slice(0, 300) : (() => {
-        const animated = exercises.filter((e) => e.animationId || e.animation).length;
-        const base = `Built in the vyay Studio — ${exercises.length} moves, ${totalSets} sets.`;
-        return animated > 0 ? `${base} ${animated} with custom animation.` : base;
-      })(),
-      level,
-      durationMin,
-      kcal: durationMin * 8,
-      cover: typeof body?.cover === "string" && body.cover.trim() ? body.cover : null,
-      coverSeed: COVER_SEEDS[Math.floor(Math.random() * COVER_SEEDS.length)],
-      exercises,
-      vibes,
-      premium: false,
-    })
-    .returning();
+  try {
+    const [row] = await db
+      .insert(workouts)
+      .values({
+        author: "You",
+        authorHandle: "@you",
+        avatarHue: 268,
+        title: title.slice(0, 60),
+        description: typeof body?.description === "string" && body.description.trim() ? body.description.trim().slice(0, 300) : (() => {
+          const animated = animatedExercises.filter((e) => e.animationId || e.animation).length;
+          const base = `Built in the vyay Studio — ${animatedExercises.length} moves, ${totalSets} sets.`;
+          return animated > 0 ? `${base} ${animated} with custom animation.` : base;
+        })(),
+        level,
+        durationMin,
+        kcal: durationMin * 8,
+        cover: typeof body?.cover === "string" && body.cover.trim() ? body.cover : null,
+        coverSeed: COVER_SEEDS[Math.floor(Math.random() * COVER_SEEDS.length)],
+        exercises: animatedExercises,
+        vibes,
+        premium: false,
+      })
+      .returning();
 
-  return NextResponse.json(row, { status: 201 });
+    return NextResponse.json(row, { status: 201 });
+  } catch (error: unknown) {
+    console.error("[api/workouts] Database insert failed, falling back to mock store:", error);
+    const row = mockStore.addWorkout({ title, exercises: animatedExercises, vibes });
+    return NextResponse.json(row, { status: 201 });
+  }
 }
 

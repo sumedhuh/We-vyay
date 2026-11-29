@@ -31,6 +31,7 @@ export function PetsScreen() {
   // Narrow selectors — each component subscribing here only re-renders when
   // its slice changes (Zustand equality on primitives).
   const name = usePetStore((s) => s.name);
+  const petType = usePetStore((s) => s.petType);
   const color = usePetStore((s) => s.color);
   const customFur = usePetStore((s) => s.customFur);
   const customPetAssetId = usePetStore((s) => s.customPetAssetId);
@@ -116,7 +117,13 @@ export function PetsScreen() {
           </div>
 
           <div className="relative mt-2 w-full">
-            {hydrated && customPetAssetId && customPetKind ? (
+            {hydrated && petType === "upcoming" ? (
+            <div className="flex h-full w-full flex-col items-center justify-center rounded-3xl border border-dashed border-ink/20 p-6 text-center dark:border-snow/20">
+              <p className="text-xs font-bold uppercase tracking-widest text-ink/50 dark:text-snow/50">
+                New Pet Type Project Ready
+              </p>
+            </div>
+          ) : hydrated && customPetAssetId && customPetKind ? (
               <CustomPetStage
                 assetId={customPetAssetId}
                 kind={customPetKind}

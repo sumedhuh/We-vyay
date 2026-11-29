@@ -24,8 +24,11 @@ import { springs, swipeVariants } from '../../lib/motion';
 import { useWorkoutMachine, Exercise } from '../../hooks/useWorkoutMachine';
 import { Haptics } from '../../services/haptics';
 import { ExerciseVisual } from './ExerciseVisual';
+import { KawaiiFlame } from './KawaiiFlame';
 import { usePushupStore, CameraPreset } from '@/components/3d-builder/store';
 import { useSceneStore } from '@/components/3d-builder/scene/store';
+import { usePetStore } from '@/stores/pet-store';
+import { useAddReview } from '@/lib/queries/reviews';
 
 /* Pastel palette tokens with saturated accents */
 const P = {
@@ -639,10 +642,135 @@ const BottomDock = ({
   );
 };
 
+function WorkoutCompleteView({
+  workoutId,
+  streak,
+  loggedSetsCount,
+  onDone,
+}: {
+  workoutId?: string;
+  streak: number;
+  loggedSetsCount: number;
+  onDone: () => void;
+}) {
+  const [rating, setRating] = useState(0);
+  const [comment, setComment] = useState("");
+  const [submitted, setSubmitted] = useState(false);
+  const addReview = useAddReview(workoutId ?? "");
+
+  const handleFinish = async () => {
+    if (workoutId && rating > 0 && !submitted) {
+      try {
+        await addReview.mutateAsync({
+          rating,
+          comment: comment.trim(),
+          author: "You",
+        });
+        setSubmitted(true);
+      } catch {
+        // Still allow returning home if review submission fails
+      }
+    }
+    Haptics.success();
+    onDone();
+  };
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, scale: 0.96 }}
+      animate={{ opacity: 1, scale: 1 }}
+      className="flex-1 flex flex-col items-center justify-between px-6 py-6 text-center"
+    >
+      <div className="flex flex-col items-center gap-3 mt-4">
+        <div className="flex size-20 items-center justify-center rounded-3xl bg-white shadow-md border border-[#EFE7DC]">
+          <KawaiiFlame size={54} variant="orange" />
+        </div>
+        <h2 className="text-2xl font-black tracking-tight" style={{ color: P.text }}>
+          Workout Complete!
+        </h2>
+        <span
+          className="px-3.5 py-1 rounded-full text-xs font-extrabold"
+          style={{ background: P.peachSoft, color: P.peachDeep }}
+        >
+          {streak} Day Streak Active
+        </span>
+        <p className="text-sm font-medium" style={{ color: P.textSoft }}>
+          {loggedSetsCount} {loggedSetsCount === 1 ? "set" : "sets"} completed
+        </p>
+      </div>
+
+      {/* Rating prompt */}
+      <div
+        className="w-full rounded-[24px] bg-white p-4 shadow-sm"
+        style={{ border: `1px solid ${P.cardBorder}` }}
+      >
+        <p className="text-sm font-bold mb-2" style={{ color: P.text }}>
+          Rate this workout
+        </p>
+        <div className="flex justify-center gap-2 mb-3">
+          {[1, 2, 3, 4, 5].map((star) => (
+            <button
+              key={star}
+              type="button"
+              onClick={() => {
+                Haptics.light();
+                setRating(star);
+              }}
+              aria-label={`Rate ${star} stars`}
+              className="text-3xl leading-none transition-transform active:scale-90 cursor-pointer"
+              style={{ color: star <= rating ? "#F59E0B" : "#D6D3D1" }}
+            >
+              ★
+            </button>
+          ))}
+        </div>
+        <input
+          type="text"
+          value={comment}
+          onChange={(e) => setComment(e.target.value)}
+          placeholder="Add a quick note (optional)..."
+          maxLength={280}
+          className="w-full rounded-xl border px-3 py-2 text-xs outline-none"
+          style={{ borderColor: P.cardBorder, color: P.text, background: P.bg }}
+        />
+      </div>
+
+      <div className="w-full flex flex-col gap-2">
+        <motion.button
+          type="button"
+          whileTap={{ scale: 0.97 }}
+          onClick={handleFinish}
+          disabled={addReview.isPending}
+          className="w-full h-[50px] rounded-2xl font-bold text-sm text-white shadow-md cursor-pointer disabled:opacity-60"
+          style={{
+            background: "linear-gradient(135deg, #8B5CF6 0%, #6D28D9 100%)",
+            boxShadow: "0 8px 20px -6px rgba(109, 40, 217, 0.45)",
+          }}
+        >
+          {addReview.isPending
+            ? "Saving..."
+            : rating > 0
+              ? "Submit Rating & Return Home"
+              : "Return Home"}
+        </motion.button>
+      </div>
+    </motion.div>
+  );
+}
+
 // Main Screen
-export function ActiveWorkoutScreen({ exercises, onClose }: { exercises: Exercise[]; onClose: () => void }) {
+export function ActiveWorkoutScreen({
+  exercises,
+  workoutId,
+  onClose,
+}: {
+  exercises: Exercise[];
+  workoutId?: string;
+  onClose: () => void;
+}) {
   const { state, dispatch } = useWorkoutMachine(exercises);
   const [muted, setMuted] = useState(false);
+  const streak = usePetStore((s) => s.streak);
 
   const displayPhase = state.phase === 'paused' ? (state.resumePhase || 'ready') : state.phase;
   const ex = exercises[state.exerciseIndex];
@@ -689,7 +817,16 @@ export function ActiveWorkoutScreen({ exercises, onClose }: { exercises: Exercis
           onEnd={onClose}
         />
 
-        {/* Main Content Area */}
+        {state.phase === 'complete' ? (
+          <WorkoutCompleteView
+            workoutId={workoutId}
+            streak={streak}
+            loggedSetsCount={state.loggedSets.length}
+            onDone={onClose}
+          />
+        ) : (
+          <>
+            {/* Main Content Area */}
         <main className="flex-1 min-h-0 flex flex-col px-4 pb-2 gap-2 overflow-hidden">
           <AnimatePresence mode="popLayout" custom={state.direction} initial={false}>
             <motion.div
@@ -823,6 +960,28 @@ export function ActiveWorkoutScreen({ exercises, onClose }: { exercises: Exercis
           </AnimatePresence>
         </main>
 
+        {/* Undo Toast — positioned directly above the Next / BottomDock controls */}
+        <AnimatePresence>
+          {state.undoToastVisible && (
+            <motion.div
+              initial={{ y: 16, opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+              exit={{ y: 16, opacity: 0 }}
+              className="mx-4 mb-2 p-3.5 rounded-2xl flex justify-between items-center shadow-xl z-30"
+              style={{ background: '#292524', color: '#FAF7F2' }}
+            >
+              <span className="text-sm font-medium">Set completed</span>
+              <button
+                onClick={() => dispatch({ type: 'UNDO' })}
+                className="flex items-center gap-1.5 font-bold text-sm cursor-pointer"
+                style={{ color: '#C4B5E0' }}
+              >
+                <Undo size={16} /> Undo
+              </button>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
         {/* Bottom Dock with PlayPauseButton, SeekBackwardButton, SeekForwardButton side by side */}
         <BottomDock
           phase={state.phase}
@@ -837,24 +996,8 @@ export function ActiveWorkoutScreen({ exercises, onClose }: { exercises: Exercis
           nextLabel={nextExName}
           isLast={isLast}
         />
-
-        {/* Undo Toast */}
-        <AnimatePresence>
-          {state.undoToastVisible && (
-            <motion.div
-              initial={{ y: 50, opacity: 0 }}
-              animate={{ y: 0, opacity: 1 }}
-              exit={{ y: 50, opacity: 0 }}
-              className="absolute bottom-28 left-4 right-4 p-3.5 rounded-2xl flex justify-between items-center shadow-xl z-30"
-              style={{ background: '#292524', color: '#FAF7F2' }}
-            >
-              <span className="text-sm font-medium">Set completed</span>
-              <button onClick={() => dispatch({ type: 'UNDO' })} className="flex items-center gap-1.5 font-bold text-sm" style={{ color: '#C4B5E0' }}>
-                <Undo size={16} /> Undo
-              </button>
-            </motion.div>
-          )}
-        </AnimatePresence>
+          </>
+        )}
       </div>
     </MotionConfig>
   );

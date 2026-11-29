@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db, isDbAvailable } from "@/db";
 import { mockStore } from "@/db/mock-store";
-import { workouts } from "@/db/schema";
+import { workouts, type Workout } from "@/db/schema";
+import { filterAnimatedExercises } from "@/lib/exercise-animations";
 import { and, desc, or, lt, eq, sql } from "drizzle-orm";
 
 export const dynamic = "force-dynamic";
@@ -39,7 +40,13 @@ export async function GET(req: NextRequest) {
       .limit(limit + 1);
 
     const hasMore = rows.length > limit;
-    const items = hasMore ? rows.slice(0, limit) : rows;
+    const items = (hasMore ? rows.slice(0, limit) : rows)
+      .map((w: Workout) => ({
+        ...w,
+        premium: false,
+        exercises: filterAnimatedExercises(w.exercises),
+      }))
+      .filter((w: Workout) => w.exercises.length > 0);
     const last = items[items.length - 1];
 
     return NextResponse.json({
