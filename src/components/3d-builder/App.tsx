@@ -10,8 +10,6 @@ export default function App() {
         <PushupScene />
       </div>
       <UIOverlay />
-      {/* vignette */}
-      <div className="pointer-events-none absolute inset-0 z-[5] dark:opacity-100 opacity-50" style={{ background: "radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,0.5) 100%)" }} />
     </div>
   );
 }
