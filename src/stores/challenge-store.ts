@@ -267,15 +267,15 @@ export const useChallengeStore = create<ChallengeState>()(
       challengeDate: null,
 
       submitChallenge: (text) => {
-        const tasks = parseChallenge(text);
-        set({
-          challengeText: text,
-          tasks,
-          gullakItems: [],
+        const newTasks = parseChallenge(text);
+        if (newTasks.length === 0) return;
+        set((s) => ({
+          challengeText: s.challengeText ? `${s.challengeText}, ${text}` : text,
+          tasks: [...s.tasks, ...newTasks],
           allCompleted: false,
           crushed: false,
           challengeDate: new Date().toDateString(),
-        });
+        }));
       },
 
       loadPreset: (presetId) => {
