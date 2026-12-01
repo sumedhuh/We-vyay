@@ -194,12 +194,13 @@ function extractQuantity(segment: string): { value: number; unit: string } | nul
     { pat: /(\d+(?:\.\d+)?)\s*(?:hr|hrs?|hours?)\b/i, explicitUnit: "hr" },
     { pat: /(\d+(?:\.\d+)?)\s*(?:reps?|sets?|times?|pushups?|push-ups?|pullups?|pull-ups?|squats?|burpees?)\b/i },
     { pat: /(\d+(?:\.\d+)?)\s*(?:pages?|chapters?)\b/i },
-    { pat: /(\d+(?:\.\d+)?)\s*(?:glasses?|cups?)\b/i, explicitUnit: "glasses" },
+    { pat: /(\d+(?:\.\d+)?)\s*(?:glass(?:es)?|cups?)\b/i, explicitUnit: "glasses" },
     { pat: /(\d+(?:\.\d+)?)\s*(?:steps?)\b/i, explicitUnit: "steps" },
     { pat: /(\d+(?:\.\d+)?)\s*(?:kcal|cal|calories?)\b/i, explicitUnit: "kcal" },
     { pat: /(\d+(?:\.\d+)?)\s*(?:km|miles?)\b/i },
-    // Bare number at start
+    // Bare number at start or anywhere in phrase
     { pat: /^(\d+(?:\.\d+)?)\b/ },
+    { pat: /\b(\d+(?:\.\d+)?)\b/ },
   ];
 
   for (const { pat, explicitUnit } of patterns) {
