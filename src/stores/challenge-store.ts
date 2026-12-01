@@ -145,8 +145,31 @@ const ABBREVIATION_MAP: [RegExp, string][] = [
   [/\bmins?\b/gi, "min"],
 ];
 
+const NUMBER_WORDS: Record<string, string> = {
+  one: "1",
+  two: "2",
+  three: "3",
+  four: "4",
+  five: "5",
+  six: "6",
+  seven: "7",
+  eight: "8",
+  nine: "9",
+  ten: "10",
+  eleven: "11",
+  twelve: "12",
+  thirteen: "13",
+  fourteen: "14",
+  fifteen: "15",
+};
+
+const NUMBER_WORD_REGEX = new RegExp(`\\b(${Object.keys(NUMBER_WORDS).join("|")})\\b`, "gi");
+
+export const MAX_LIQUID_UNITS = 15;
+
 function normalizeAbbreviations(segment: string): string {
-  return ABBREVIATION_MAP.reduce((acc, [pattern, replacement]) => acc.replace(pattern, replacement), segment);
+  const withDigits = segment.replace(NUMBER_WORD_REGEX, (m) => NUMBER_WORDS[m.toLowerCase()] ?? m);
+  return ABBREVIATION_MAP.reduce((acc, [pattern, replacement]) => acc.replace(pattern, replacement), withDigits);
 }
 
 let taskIdCounter = 0;
@@ -208,6 +231,11 @@ export function parseChallenge(text: string): ChallengeTask[] {
     const match = detectCardType(seg);
     const qty = extractQuantity(seg);
     const cardInfo = match || FALLBACK_CARD;
+    const rawTarget = qty?.value || 1;
+    const target =
+      cardInfo.type === "liquid-fill"
+        ? Math.min(Math.max(Math.round(rawTarget), 1), MAX_LIQUID_UNITS)
+        : rawTarget;
 
     return {
       id: `task-${++taskIdCounter}-${Date.now()}`,
@@ -215,7 +243,7 @@ export function parseChallenge(text: string): ChallengeTask[] {
       emoji: cardInfo.emoji,
       cardType: cardInfo.type,
       color: cardInfo.color,
-      target: qty?.value || 1,
+      target,
       unit: qty?.unit || cardInfo.defaultUnit,
       progress: 0,
       completed: false,
